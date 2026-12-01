@@ -15,7 +15,8 @@ pub struct Repository {
 }
 
 /// The repositories of the hub, those containing `filter` when given, with their tags
-/// unless `with_tags` is off (one request per repository).
+/// unless `with_tags` is off (one request per repository). A repository deleted after
+/// the catalog named it is left out.
 pub async fn repositories(
     ctx: &Context,
     filter: Option<&str>,
@@ -33,7 +34,11 @@ pub async fn repositories(
         let tags = if with_tags {
             let reference =
                 Reference::with_tag(config.registry.clone(), name.clone(), "latest".to_string());
-            Some(hub.tags(&reference).await?)
+            match hub.tags(&reference).await {
+                Ok(tags) => Some(tags),
+                Err(e) if repository_gone(&e) => continue,
+                Err(e) => return Err(e),
+            }
         } else {
             None
         };
@@ -74,6 +79,20 @@ fn registry_lacks(e: &anyhow::Error) -> bool {
         }),
         Some(Oci::ServerError { code, .. }) => *code == 404,
         Some(Oci::UnauthorizedError { .. } | Oci::ImageManifestNotFoundError(_)) => true,
+        _ => false,
+    })
+}
+
+/// Whether a registry's answer says it has no such repository. A refusal is not one: it
+/// may be the caller's credentials.
+fn repository_gone(e: &anyhow::Error) -> bool {
+    use oci_client::errors::{OciDistributionError as Oci, OciErrorCode as Code};
+    e.chain().any(|cause| match cause.downcast_ref::<Oci>() {
+        Some(Oci::RegistryError { envelope, .. }) => envelope
+            .errors
+            .iter()
+            .any(|e| matches!(e.code, Code::NameUnknown | Code::NotFound)),
+        Some(Oci::ServerError { code, .. }) => *code == 404,
         _ => false,
     })
 }
@@ -148,6 +167,48 @@ mod tests {
         assert!(registry_lacks(&status(404)));
         assert!(!registry_lacks(&status(503)));
         assert!(!registry_lacks(&anyhow::anyhow!("connection refused")));
+    }
+
+    #[test]
+    fn a_repository_deleted_after_the_catalog_is_told_from_a_refusal() {
+        use oci_client::errors::{
+            OciDistributionError as Oci, OciEnvelope, OciError, OciErrorCode,
+        };
+        let answer = |code| {
+            anyhow::Error::new(Oci::RegistryError {
+                envelope: OciEnvelope {
+                    errors: vec![OciError {
+                        code,
+                        message: "repository name not known to registry".into(),
+                        detail: serde_json::Value::Null,
+                    }],
+                },
+                url: "https://r/v2/e2e/x/tags/list".into(),
+            })
+            .context("listing tags of e2e/x")
+        };
+        assert!(repository_gone(&answer(OciErrorCode::NameUnknown)));
+        assert!(repository_gone(&answer(OciErrorCode::NotFound)));
+        for code in [
+            OciErrorCode::Denied,
+            OciErrorCode::Unauthorized,
+            OciErrorCode::Toomanyrequests,
+        ] {
+            assert!(!repository_gone(&answer(code)));
+        }
+        let status = |code| {
+            anyhow::Error::new(Oci::ServerError {
+                code,
+                url: String::new(),
+                message: String::new(),
+            })
+        };
+        assert!(repository_gone(&status(404)));
+        assert!(!repository_gone(&status(503)));
+        assert!(!repository_gone(&anyhow::Error::new(
+            Oci::UnauthorizedError { url: String::new() }
+        )));
+        assert!(!repository_gone(&anyhow::anyhow!("connection refused")));
     }
 
     #[test]
