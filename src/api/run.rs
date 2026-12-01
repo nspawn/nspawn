@@ -342,8 +342,9 @@ pub fn line_end(entry: &Value) -> &'static [u8] {
 }
 
 /// Whether an entry is the machine's output rather than a hook's (`nspawn network`).
-/// With --console=pipe the program's processes write into the stream themselves, so
-/// the writer's name tells them apart, not the PID.
+/// With --console=pipe the program's processes, or the relay of their output
+/// (`nspawn-relay`), write into the stream themselves, so the writer's name tells them
+/// apart, not the PID.
 fn from_machine(entry: &Value) -> bool {
     entry.get("_COMM").and_then(Value::as_str) != Some("nspawn")
 }
@@ -1037,6 +1038,10 @@ mod tests {
         assert!(!from_machine(
             &serde_json::json!({"MESSAGE": "note", "_COMM": "nspawn"})
         ));
+        let relayed = crate::attach::RELAY_NAME.to_str().unwrap();
+        let relayed = serde_json::json!({"MESSAGE": [104, 13], "_COMM": relayed});
+        assert!(from_machine(&relayed));
+        assert_eq!(message_bytes(&relayed).unwrap(), b"h\r");
         let colours: Value = serde_json::json!({
             "MESSAGE": [27, 91, 51, 49, 109, 104, 105, 13],
             "_COMM": "systemd-nspawn"

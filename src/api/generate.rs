@@ -238,7 +238,13 @@ pub fn machine_command(r: &ImageRecord, registry: &str, no_verify: bool, run: bo
         pull_flags.push("--no-verify".to_string());
     }
     let (flags, tail) = flags(r);
-    if flags.is_empty() && tail.is_empty() && !r.remove_on_exit && !run {
+    // The terminal and the open input of an app's program, which run alone gives.
+    let stdio: Vec<String> = [(r.interactive, "-i"), (r.tty, "-t")]
+        .into_iter()
+        .filter(|(on, _)| *on && r.mode == Mode::App)
+        .map(|(_, flag)| flag.to_string())
+        .collect();
+    if flags.is_empty() && tail.is_empty() && stdio.is_empty() && !r.remove_on_exit && !run {
         let mut head = words(&["pull", &r.reference]);
         let own_name = ImageRef::parse(&r.reference, registry).map(|i| i.local_name());
         if own_name.ok().as_deref() != Some(r.name.as_str()) {
@@ -247,7 +253,9 @@ pub fn machine_command(r: &ImageRecord, registry: &str, no_verify: bool, run: bo
         head.extend(pull_flags);
         return vec![head];
     }
-    let mut head = words(&["run", "-d", "--name", &r.name, "--pull", "always"]);
+    let mut head = words(&["run", "-d"]);
+    head.extend(stdio);
+    head.extend(words(&["--name", &r.name, "--pull", "always"]));
     head.extend(pull_flags);
     if r.remove_on_exit {
         head.push("--rm".to_string());
@@ -710,6 +718,26 @@ mod tests {
                 "--rm",
                 "hub.example/fedora:44"
             ]]
+        );
+        // An app whose program keeps a terminal or an open input runs with them; a booted
+        // machine has its console.
+        let mut shell = record("shell", "docker.io/library/busybox:1");
+        shell.mode = Mode::App;
+        shell.interactive = true;
+        assert_eq!(
+            machine_command(&shell, "hub.example", false, false)[0][..3],
+            ["run", "-d", "-i"]
+        );
+        shell.tty = true;
+        assert_eq!(
+            machine_command(&shell, "hub.example", false, false)[0][..4],
+            ["run", "-d", "-i", "-t"]
+        );
+        let mut booted = record("fedora-44", "hub.example/fedora:44");
+        booted.tty = true;
+        assert_eq!(
+            machine_command(&booted, "hub.example", false, false),
+            [["pull", "hub.example/fedora:44"]]
         );
         // A machine another one takes its network from runs, flags or not.
         let owner = record("redis", "docker.io/library/redis:7");

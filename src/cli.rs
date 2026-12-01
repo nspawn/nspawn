@@ -152,16 +152,28 @@ pub enum Command {
     #[command(hide = true)]
     PortProxy { name: String },
     /// ExecStart of an app machine: runs systemd-nspawn with the terminal or input an
-    /// attached run hands over, or as it is.
+    /// attached run hands over; without one, with pipes for a program that asked for no
+    /// terminal, or as it is.
     #[command(hide = true)]
     AttachExec {
         name: String,
         /// The journald namespace the output goes to (--log-driver local).
         #[arg(long)]
         journal_namespace: Option<String>,
+        /// The program asked for no terminal: without a run's, it writes into
+        /// systemd-nspawn's output and error itself (--console=pipe), and its input is
+        /// empty.
+        #[arg(long)]
+        no_tty: bool,
+        /// With --no-tty, the program's input stays open and holds nothing (OpenStdin).
+        #[arg(long, requires = "no_tty")]
+        open_stdin: bool,
         #[arg(last = true, required = true)]
         argv: Vec<std::ffi::OsString>,
     },
+    /// Started by attach-exec: copies an app's output from a pipe into the journal's stream.
+    #[command(hide = true)]
+    AttachRelay,
     /// Print the completions for a shell, which the packages install for you.
     Completions(CompletionsArgs),
     /// Print the manual page in roff, as the packages ship it.
@@ -489,6 +501,12 @@ pub struct CreateArgs {
     /// Replace an existing machine with the same name.
     #[arg(long, short = 'f')]
     pub force: bool,
+    /// Keep the input of an app's program open on its starts, holding nothing.
+    #[arg(long, short = 'i')]
+    pub interactive: bool,
+    /// Give the program of an app a terminal on its starts.
+    #[arg(long, short = 't')]
+    pub tty: bool,
     /// Skip the signature check of an image that has to be pulled (a local source is not
     /// checked).
     #[arg(long)]
@@ -1480,11 +1498,12 @@ pub struct RunArgs {
     /// Remove the machine when it ends (named volumes stay).
     #[arg(long)]
     pub rm: bool,
-    /// Give the program of an app this standard input.
+    /// Give the program of an app this standard input, or with -d one that stays open and
+    /// holds nothing; later starts keep it open too.
     #[arg(long, short = 'i')]
     pub interactive: bool,
-    /// Give the program of an app a terminal; -it on a booted image opens a shell once
-    /// it is up, and leaving it powers the machine off.
+    /// Give the program of an app a terminal, on later starts too; -it on a booted image
+    /// opens a shell once it is up, and leaving it powers the machine off.
     #[arg(long, short = 't')]
     pub tty: bool,
     #[command(flatten)]
@@ -2219,6 +2238,18 @@ mod tests {
             };
             assert!(skipped, "{args:?}");
         }
+        // A terminal and an open input, made with the machine, in the background too.
+        for args in [
+            &["nspawn", "create", "-it", "busybox", "web"][..],
+            &["nspawn", "run", "-dit", "busybox"][..],
+        ] {
+            let (tty, interactive) = match Cli::try_parse_from(args).unwrap().command {
+                Command::Create(a) => (a.tty, a.interactive),
+                Command::Run(a) => (a.tty && a.detach, a.interactive),
+                _ => panic!("{args:?}"),
+            };
+            assert!(tty && interactive, "{args:?}");
+        }
         // Options, the image, then its command and arguments as they are.
         let cli = Cli::try_parse_from([
             "nspawn",
@@ -2444,5 +2475,38 @@ mod tests {
                 "{args:?}"
             );
         }
+    }
+
+    #[test]
+    fn attach_exec_takes_the_line_the_drop_in_writes() {
+        let argv = ["systemd-nspawn".to_string(), "--quiet".to_string()];
+        let text = crate::settings::exec_start_override(
+            "/usr/bin/nspawn",
+            &argv,
+            "web",
+            false,
+            Some("nspawn"),
+            (true, true),
+        );
+        let line = text.lines().nth(1).unwrap()["ExecStart=/usr/bin/".len()..].to_string();
+        let cli = Cli::try_parse_from(line.split(' ')).unwrap();
+        let Command::AttachExec {
+            name,
+            journal_namespace,
+            no_tty,
+            open_stdin,
+            argv,
+        } = cli.command
+        else {
+            panic!("not attach-exec");
+        };
+        assert_eq!(name, "web");
+        assert_eq!(journal_namespace.as_deref(), Some("nspawn"));
+        assert!(no_tty && open_stdin);
+        assert_eq!(argv, ["systemd-nspawn", "--quiet"]);
+        assert!(
+            Cli::try_parse_from(["nspawn", "attach-exec", "web", "--open-stdin", "--", "x"])
+                .is_err()
+        );
     }
 }

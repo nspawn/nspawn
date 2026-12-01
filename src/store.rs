@@ -190,6 +190,18 @@ impl ImageRecord {
         self.mode == Mode::App && !self.program_is_pid1()
     }
 
+    /// Whether its program gets pipes rather than a terminal when no run hands it one: an
+    /// app that did not ask for a terminal (tty).
+    pub fn program_without_tty(&self) -> bool {
+        self.mode == Mode::App && !self.tty
+    }
+
+    /// Whether the input of a program without a terminal stays open when no run hands it
+    /// one (interactive); otherwise it is empty.
+    pub fn program_input_open(&self) -> bool {
+        self.program_without_tty() && self.interactive
+    }
+
     /// Whether it mounts the Docker API's socket, and so gets nspawn's Docker API.
     pub fn takes_api_socket(&self) -> bool {
         self.volumes.iter().any(Volume::is_api_socket)

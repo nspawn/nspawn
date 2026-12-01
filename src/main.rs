@@ -59,6 +59,20 @@ fn main() {
             nix::sys::signal::SigHandler::SigDfl,
         );
     }
+    // The relay of an app's output lives as long as the machine, without a runtime; a
+    // journal that went away costs it a write error, not its life.
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|a| a == "attach-relay")
+    {
+        unsafe {
+            let _ = nix::sys::signal::signal(
+                nix::sys::signal::Signal::SIGPIPE,
+                nix::sys::signal::SigHandler::SigIgn,
+            );
+        }
+        attach::relay();
+    }
     // A shell asking for completions (NSPAWN_COMPLETE=bash nspawn -- WORDS) gets them and
     // nothing else; the names come from the service, through a runtime of their own.
     clap_complete::CompleteEnv::with_factory(completion::command)

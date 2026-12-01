@@ -97,7 +97,13 @@ init, and with 1 for a program that is PID 1, so a crash, a kill from inside the
 machine or Ctrl-C with `-t` (the machine's terminal raises that one) gives 255 or 1,
 not 128 plus the signal.
 
-- `-i` gives the program this standard input, `-t` a terminal (`-it` for a shell).
+- `-i` gives the program this standard input, `-t` a terminal (`-it` for a shell), and
+  the machine keeps both for the starts that follow, as it keeps compose's `stdin_open`
+  and `tty` and the Docker API's `OpenStdin` and `Tty`. With `-d`, or on a start without
+  a run, `-i` is an input that stays open and holds nothing, and `-t` a terminal whose
+  output goes into the machine's log. Without `-t` an app's program has no terminal and
+  no `/dev/console`: it writes its output and errors into the log itself, and without
+  `-i` its input is empty, so that a shell an image runs by default ends at once.
 - `--rm` removes the machine once it ends. Named volumes stay; an image it had to pull
   is kept under its own name when that name is free, and the machine gets a name of its
   own unless `--name` says one.
@@ -688,7 +694,7 @@ by the create's `ConsoleSize` or a resize before the start. `logs` and other att
 not have that output, and what it writes once its client went is dropped. Until the run ends the server keeps the connection to the bus it was started
 on, one more beyond the limits below, and does not leave. `stdin` is ignored for a
 container made without `OpenStdin` and for a booted one, and refused with 501 for one
-that runs, whose input was not kept. `POST /containers/ID/resize` sets the size of that
+that runs, whose input was not kept; an attach without `stdin` follows its output. `POST /containers/ID/resize` sets the size of that
 terminal; it does nothing for a container that runs without one, and is refused with
 409 for one that does not run, unless an attach keeps it a terminal.
 
@@ -950,7 +956,8 @@ One image, as many machines as you like: `nspawn create SOURCE NAME` makes anoth
 machine from an image that is already local, without touching the registry. A reference
 that is not local is pulled first, under its own name and with the same signature check,
 as `run` does. `pull --name NAME` also makes another machine of an image, but resolves
-the manifest through the registry first.
+the manifest through the registry first. `create -i` and `-t` give an app's program an
+open input and a terminal on its starts, as `run -d -i` and `-t` do.
 
 A SOURCE given by name is taken as it is, even a machine that ran. A SOURCE given by
 reference is, as for `run`, the last pulled image of it that never ran; when every local
@@ -1049,7 +1056,8 @@ elsewhere.
 host or on this one after a reinstall: a shell script with `network create` for the
 networks they join, then `run -d` for each machine with every flag it keeps (networks,
 aliases and fixed addresses, ports, entrypoint and command, environment, volumes,
-labels, restart policy, limits, healthcheck, the other flags and `--depends-on`).
+labels, restart policy, limits, healthcheck, `-i` and `-t`, the other flags and
+`--depends-on`).
 Each comes after the machines it depends on or takes its network from, which come along
 when they are not named; an image without flags of its own is pulled again instead,
 unless another machine takes its network, which needs it running. Each `run -d` pulls

@@ -25,7 +25,7 @@ hooks.
 | `store.rs` | layers, blobs, records, manifests, gc, the store lock |
 | `install.rs`, `backend.rs` | turning blobs into a machine (overlay by default, flat without overlayfs, mstack only by name: experimental); whether a name may be replaced, and where a build's image goes (`build_destination`, for both builders) |
 | `settings.rs` | the `.nspawn` settings file and the unit hook drop-in |
-| `attach.rs` | `attach-exec`, a machine's `ExecStart=`: the terminal, input or output an attached run hands over on its socket, or the stream into the journal namespace |
+| `attach.rs` | `attach-exec`, a machine's `ExecStart=`: the terminal, input or output an attached run hands over on its socket, the pipes of an app without a terminal, or the stream into the journal namespace; `attach-relay`, which copies a program's output from its pipe into the journal |
 | `policy.rs` | restart policies and resource limits (`--restart`, `-m`, `--cpus`, `--pids-limit`), written into the hook drop-in |
 | `health.rs` | healthchecks: the image's or the flags', the probe runner (`health-run`, a transient unit with `Requisite=` the machine's), its verdict under `/run/nspawn/health` |
 | `tuning.rs` | the other per-machine flags (hostname, user, capabilities, tmpfs, devices, dns, ulimits, signals, sysctls, timezone), `--interface` and `--depends-on`: parsing, and the settings and unit lines they become |
@@ -428,6 +428,16 @@ version: the argv systemd has loaded runs behind `nspawn attach-exec NAME --`
 machine on `/run/nspawn/attach/NAME.sock`. Then it receives the run's terminal
 or input there and adds `--console=interactive` or `--console=pipe`, the
 console mode being something systemd-nspawn only takes on its command line.
+Without a run, an app made without a terminal (no `tty` in its record: `run -t`,
+compose's `tty` and the Docker API's `Tty` set it) has `--no-tty` on attach-exec,
+which adds `--console=pipe`: the program writes its output and errors into the
+output stream itself, and the machine has no `/dev/console`. Its input is the
+unit's, which is empty, unless the record keeps it open (`interactive`: `run -i`,
+compose's `stdin_open`, the Docker API's `OpenStdin`); then `--open-stdin` has
+attach-exec give it a pipe opened again for reading and writing, which holds
+nothing and never ends. Any other machine starts in systemd-nspawn's default,
+`read-only`, where the program writes to a terminal that systemd-nspawn relays,
+and a booted machine's init gets its console.
 
 With `--log-driver local`, the default, the drop-in rewrites a booted machine's
 `ExecStart=` the same way, adds `--journal-namespace nspawn` to attach-exec, and
@@ -436,7 +446,20 @@ to `/run/systemd/journal.nspawn/stdout` with journald's stream header, as
 `sd_journal_stream_fd_with_namespace()` does, and makes it the stdout of
 systemd-nspawn, whose relay carries the machine's output; journald files the
 lines under the unit from the stream's cgroup. Its stderr stays the unit's, in
-the system's journal, with the hooks' messages.
+the system's journal, with the hooks' messages, unless the program writes there
+too (`--console=pipe`): then it is the output stream as well, and systemd-nspawn
+logs to the journal directly (`SYSTEMD_LOG_TARGET=journal`).
+
+A program that writes into the journal's stream itself (`--console=pipe` with
+`--log-driver local` or `journal`) gets a pipe instead of the stream's socket,
+which it could not open again through `/dev/stdout` or `/dev/stderr` (ENXIO), as
+programs that log into files of those names do. attach-exec starts
+`nspawn attach-relay`, which copies the pipe into the stream until every writer is
+gone, and once a write into the stream fails reads the rest and drops it, so that the
+program neither blocks nor gets SIGPIPE. Its lines carry its name, `nspawn-relay`,
+which readers tell from the hooks' `nspawn`. The drop-in has `ExitType=cgroup`: the unit ends once the relay,
+in its cgroup, has written the last lines, not when systemd-nspawn exits, which with
+`KillMode=mixed` would kill the relay at once.
 
 `logs` reads the namespace and the system's journal interleaved
 (`--namespace=+nspawn`), from the machine's creation on, since the unit's lines

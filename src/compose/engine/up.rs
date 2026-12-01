@@ -1041,10 +1041,16 @@ pub async fn converge_project(e: &mut Engine<'_>, c: &Converge) -> Result<Vec<Ma
             let has: BTreeSet<String> = client::strings(&current.dict, "aliases")
                 .into_iter()
                 .collect();
+            // A terminal or an open input other than its service's.
+            let stdio = (
+                client::bool(&current.dict, "tty"),
+                client::bool(&current.dict, "interactive"),
+            );
             let stale = parent_recreated
                 || current.labels.get(label::CONFIG_HASH) != hash.as_ref()
                 || current.label(label::IMAGE) != image.digest
-                || !convert::aliases(&made).is_subset(&has);
+                || !convert::aliases(&made).is_subset(&has)
+                || convert::stdio(&made) != stdio;
             replicas.push(Replica {
                 number: current.number,
                 recreate: recreates(c, name, stale),

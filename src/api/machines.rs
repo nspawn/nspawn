@@ -602,13 +602,7 @@ pub async fn rewrite_hooks(ctx: &Context, sd: &Systemd, record: &ImageRecord) ->
         &ctx.config,
         &route,
         app_argv.as_deref(),
-        &settings::HookSpec {
-            restart: record.restart,
-            limits: &record.limits,
-            remove_on_exit: record.remove_on_exit,
-            tuning: &tuning,
-            api_socket: record.takes_api_socket(),
-        },
+        &settings::HookSpec::of(record, &tuning),
     )?;
     reload_if_needed(
         sd,
@@ -1190,13 +1184,7 @@ pub async fn prepare(
         config,
         &route,
         app_argv.as_deref(),
-        &settings::HookSpec {
-            restart: record.restart,
-            limits: &record.limits,
-            remove_on_exit: record.remove_on_exit,
-            tuning: &tuning,
-            api_socket: record.takes_api_socket(),
-        },
+        &settings::HookSpec::of(&record, &tuning),
     )?;
     // A reload that failed after an earlier write left the unit on its old drop-in,
     // which systemd says; before the start, not from inside it.
@@ -1359,6 +1347,12 @@ pub struct StartRequest {
     pub command: Vec<String>,
     /// Removed once it ends (run --rm), or no more; None keeps what the machine has.
     pub remove: Option<bool>,
+    /// A terminal for the program of an app when no run hands it one (Tty); None keeps
+    /// what the machine has.
+    pub tty: Option<bool>,
+    /// An input that stays open for the program of an app (OpenStdin); None keeps what
+    /// the machine has.
+    pub interactive: Option<bool>,
     /// The --health-* flags.
     pub health: crate::health::Overrides,
     /// hostname, user, capabilities and the rest.
@@ -1388,6 +1382,8 @@ impl StartRequest {
             image_command: false,
             command: Vec::new(),
             remove: None,
+            tty: None,
+            interactive: None,
             health: Default::default(),
             tuning: Default::default(),
         }
@@ -1797,6 +1793,12 @@ pub fn apply_flags(r: &mut ImageRecord, args: &StartRequest) -> Result<()> {
     }
     if let Some(remove) = args.remove {
         r.remove_on_exit = remove;
+    }
+    if let Some(tty) = args.tty {
+        r.tty = tty;
+    }
+    if let Some(interactive) = args.interactive {
+        r.interactive = interactive;
     }
     if r.remove_on_exit && r.restart != Restart::No {
         bail!("{}", crate::api::create::REMOVE_AND_RESTART);
@@ -2672,13 +2674,7 @@ pub async fn update(ctx: &Context, args: &UpdateRequest) -> Result<bool> {
         &ctx.config,
         &route,
         app_argv.as_deref(),
-        &settings::HookSpec {
-            restart: record.restart,
-            limits: &record.limits,
-            remove_on_exit: record.remove_on_exit,
-            tuning: &tuning,
-            api_socket: record.takes_api_socket(),
-        },
+        &settings::HookSpec::of(&record, &tuning),
     )?;
     let running = state.active == "active";
     let stopped_by_hand = stopped_by_hand(record.restart, previous_policy, running);
@@ -3976,6 +3972,37 @@ mod tests {
         policy.restart = Restart::OnFailure;
         apply_flags(&mut policy, &StartRequest::keep("web")).unwrap();
         assert!(!policy.remove_on_exit);
+    }
+
+    #[test]
+    fn a_start_sets_the_terminal_and_the_open_input_it_is_given() {
+        let mut r: ImageRecord = serde_json::from_str(
+            r#"{"name": "web", "reference": "r", "manifest_digest": "d", "layers": [], "backend": "overlay", "created": 0, "mode": "app", "run": {"cmd": ["/bin/sh"]}}"#,
+        )
+        .unwrap();
+        assert!(r.program_without_tty() && !r.program_input_open());
+        let mut req = StartRequest::keep("web");
+        req.interactive = Some(true);
+        apply_flags(&mut r, &req).unwrap();
+        assert!(r.program_without_tty() && r.program_input_open());
+        apply_flags(&mut r, &StartRequest::keep("web")).unwrap();
+        assert!(r.program_input_open(), "a start that says nothing keeps it");
+        req.tty = Some(true);
+        apply_flags(&mut r, &req).unwrap();
+        assert!(
+            !r.program_without_tty() && !r.program_input_open(),
+            "a terminal is the input"
+        );
+        req.tty = Some(false);
+        req.interactive = Some(false);
+        apply_flags(&mut r, &req).unwrap();
+        assert!(r.program_without_tty() && !r.program_input_open());
+        r.interactive = true;
+        r.mode = Mode::Boot;
+        assert!(
+            !r.program_without_tty() && !r.program_input_open(),
+            "init has its console"
+        );
     }
 
     #[test]

@@ -1,4 +1,4 @@
-policy_module(nspawn, 2.2.0)
+policy_module(nspawn, 2.3.0)
 
 ########################################
 #
@@ -203,6 +203,9 @@ logging_send_syslog_msg(nspawn_t)
 # --log-driver local: attach-exec connects a machine's output to the stdout stream
 # socket of journald's nspawn namespace before it execs systemd-nspawn.
 logging_stream_connect_syslog(nspawn_t)
+# A program without a terminal writes into a pipe, which attach-exec's relay (nspawn
+# attach-relay, the same binary) copies into that stream or the unit's.
+can_exec(nspawn_t, nspawn_exec_t)
 
 # Logs come from journalctl, into a pipe of the service, and journalctl is stopped
 # once nobody reads it. For a machine's own journal (logs --inside) journalctl

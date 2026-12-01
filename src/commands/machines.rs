@@ -482,6 +482,20 @@ fn with_start_flags<'a>(mut options: Options<'a>, start: &Options<'static>) -> O
     options
 }
 
+/// run's start: start's options, and the terminal and the open input, which the machine
+/// keeps for the starts no run hands it one.
+fn run_start_options(
+    args: StartOptions,
+    command: Vec<String>,
+    tty: bool,
+    interactive: bool,
+) -> Result<Options<'static>> {
+    let mut options = start_options(args, command)?;
+    options.insert("tty", Value::from(tty));
+    options.insert("interactive", Value::from(interactive));
+    Ok(options)
+}
+
 /// The options of a StartMachine call from what start or run was given.
 fn start_options(mut args: StartOptions, command: Vec<String>) -> Result<Options<'static>> {
     // --mount is -v or --tmpfs written out; the files come before the flags, which win.
@@ -708,12 +722,10 @@ pub async fn run(args: RunArgs, client: &Client, config: &Config) -> Result<()> 
     if !args.detach && !args.options.wait {
         bail!("--no-wait goes with -d: an attached run follows the machine anyway");
     }
-    if args.detach && (args.tty || args.interactive) {
-        bail!("-d runs the machine in the background; -i and -t are for a run that stays attached");
-    }
     // What the start takes is read before anything is pulled or made: a file or a
     // variable that is not there must not leave a machine behind.
-    let options_of_start = start_options(args.options, args.command)?;
+    let options_of_start =
+        run_start_options(args.options, args.command, args.tty, args.interactive)?;
     let registry = super::registry_name(client, config).await;
     let images = Listed::all(&client.manager.list_images().await.map_err(client::error)?);
     // What the text names here, as everywhere nspawn takes an image: the record of that
@@ -2461,7 +2473,8 @@ mod tests {
         assert_eq!(run.name.as_deref(), Some("web"));
         assert_eq!(run.reference, r.reference);
         // What run sends the service, read back as the service reads it.
-        let options = start_options(run.options, run.command).unwrap();
+        let options =
+            run_start_options(run.options, run.command, run.tty, run.interactive).unwrap();
         let dict: HashMap<String, zbus::zvariant::OwnedValue> = options
             .into_iter()
             .map(|(k, v)| (k.to_string(), v.try_into().unwrap()))
@@ -2490,6 +2503,36 @@ mod tests {
         assert!(
             script.ends_with("\\\n  -- -c 'echo '\\''hi there'\\''; exec nginx'\n"),
             "{script}"
+        );
+    }
+
+    #[test]
+    fn the_terminal_and_the_open_input_come_back_from_what_generate_prints() {
+        let (mut r, mut again) = generated_pair();
+        r.tty = true;
+        r.interactive = true;
+        let command = crate::api::generate::machine_command(&r, "hub.example", false, false);
+        assert_eq!(command[0][..4], ["run", "-d", "-i", "-t"]);
+        let mut argv = vec!["nspawn".to_string()];
+        argv.extend(command.concat());
+        let cli = <crate::cli::Cli as clap::Parser>::try_parse_from(&argv).unwrap();
+        let crate::cli::Command::Run(run) = cli.command else {
+            panic!("not run");
+        };
+        let options =
+            run_start_options(run.options, run.command, run.tty, run.interactive).unwrap();
+        let dict: HashMap<String, zbus::zvariant::OwnedValue> = options
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v.try_into().unwrap()))
+            .collect();
+        let mut read = crate::daemon::values::Options::new(&dict);
+        let request = crate::daemon::manager::start_request("web".into(), &mut read, true).unwrap();
+        read.finish().unwrap();
+        crate::api::machines::apply_flags(&mut again, &request).unwrap();
+        assert!(again.tty && again.interactive);
+        assert_eq!(
+            serde_json::to_value(&again).unwrap(),
+            serde_json::to_value(&r).unwrap()
         );
     }
 

@@ -42,7 +42,8 @@ the networks, volumes, secrets and configs those use.
   those commands take the project from the labels even where the directory has a
   compose file, so `down SERVICE` also takes the services that depend on it, as their
   `depends_on` labels say. The config hash is docker compose's own: a machine is made
-  anew when its service changes or a pull brings a new image.
+  anew when its service changes or a pull brings a new image, and when its terminal or
+  open input is not the one its service's `tty` and `stdin_open` ask for.
 - **Images.** An image without a registry comes from Docker Hub, and is kept under
   its local name (`postgres:18-alpine` is `postgres-18-alpine`); every machine of it
   is made from that image. `config --resolve-image-digests`

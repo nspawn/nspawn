@@ -222,23 +222,7 @@ pub async fn install(
     // The unit hooks exist from now on, so that machinectl start or an enabled unit gets
     // the same preparation as nspawn start.
     let app_argv = settings::wrapped_argv(sd, spec.name, mode, &route, &Default::default()).await?;
-    if settings::write_hooks(
-        spec.name,
-        config,
-        &route,
-        app_argv.as_deref(),
-        &settings::HookSpec {
-            restart: crate::policy::Restart::No,
-            limits: &crate::policy::Limits::default(),
-            remove_on_exit: false,
-            tuning: &Default::default(),
-            api_socket: false,
-        },
-    )? {
-        sd.reload().await?;
-    }
-    store.save_manifest(spec.name, spec.manifest_bytes)?;
-    store.record_image(&ImageRecord {
+    let record = ImageRecord {
         name: spec.name.to_string(),
         reference: spec.reference.to_string(),
         manifest_digest: spec.manifest_digest.to_string(),
@@ -282,7 +266,18 @@ pub async fn install(
         tuning: Default::default(),
         signed_by: spec.signed_by.map(str::to_string),
         signed_at: spec.signed_at,
-    })?;
+    };
+    if settings::write_hooks(
+        spec.name,
+        config,
+        &route,
+        app_argv.as_deref(),
+        &settings::HookSpec::of(&record, &Default::default()),
+    )? {
+        sd.reload().await?;
+    }
+    store.save_manifest(spec.name, spec.manifest_bytes)?;
+    store.record_image(&record)?;
     Ok(mode)
 }
 

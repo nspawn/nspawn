@@ -934,6 +934,27 @@ fn run_tty(
     }
 }
 
+/// The terminal and the input a one-off is made with, which it keeps for its later
+/// starts: the run's, whatever its service says, with -d as well.
+fn one_off_stdio(
+    options: &mut Options<'static>,
+    a: &RunArgs,
+    stdin_terminal: bool,
+    stdout_terminal: bool,
+) -> (bool, bool) {
+    let tty = run_tty(
+        a.tty,
+        a.no_tty,
+        a.interactive,
+        stdin_terminal,
+        stdout_terminal,
+    );
+    let interactive = a.interactive.unwrap_or(true);
+    options.insert("tty", Bus::from(tty));
+    options.insert("interactive", Bus::from(interactive));
+    (tty, interactive)
+}
+
 pub async fn run(e: &mut Engine<'_>, a: &RunArgs) -> Result<()> {
     let Some(service_name) = a.service.clone() else {
         bail!("requires at least 1 arg(s), only received 0");
@@ -1142,6 +1163,12 @@ pub async fn run(e: &mut Engine<'_>, a: &RunArgs) -> Result<()> {
             }
         }
     }
+    let (tty, interactive) = one_off_stdio(
+        o,
+        a,
+        std::io::stdin().is_terminal(),
+        std::io::stdout().is_terminal(),
+    );
     e.progress.container(&name, "Creating", Status::Working);
     let manager = &e.client.manager;
     let options = made.options;
@@ -1175,14 +1202,6 @@ pub async fn run(e: &mut Engine<'_>, a: &RunArgs) -> Result<()> {
         println!("{name}");
         return Ok(());
     }
-    let tty = run_tty(
-        a.tty,
-        a.no_tty,
-        a.interactive,
-        std::io::stdin().is_terminal(),
-        std::io::stdout().is_terminal(),
-    );
-    let interactive = a.interactive.unwrap_or(true);
     let code = match crate::commands::machines::attached(&e.client, &name, start, tty, interactive)
         .await
     {
@@ -1357,6 +1376,25 @@ mod tests {
         assert!(!run_tty(None, None, None, true, false));
         // -i given: the pipe does not count, the output does.
         assert!(run_tty(None, None, Some(true), false, true));
+        // The one-off keeps the run's terminal and input, over its service's.
+        let mut options = Options::new();
+        options.insert("tty", Bus::from(true));
+        let piped = RunArgs::default();
+        assert_eq!(
+            one_off_stdio(&mut options, &piped, false, false),
+            (false, true)
+        );
+        assert_eq!(options.get("tty"), Some(&Bus::from(false)));
+        assert_eq!(options.get("interactive"), Some(&Bus::from(true)));
+        let quiet = RunArgs {
+            interactive: Some(false),
+            ..RunArgs::default()
+        };
+        assert_eq!(
+            one_off_stdio(&mut options, &quiet, true, true),
+            (true, false)
+        );
+        assert_eq!(options.get("interactive"), Some(&Bus::from(false)));
         let environment = BTreeMap::from([("FROM_DOTENV".to_string(), "1".to_string())]);
         let env = run_env(
             &[

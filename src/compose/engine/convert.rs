@@ -827,7 +827,12 @@ fn settings(spec: &Spec, service: &Map, made: &mut Made) {
     ] {
         put_list(o, option, strings(seq(service, key)));
     }
-    for (key, option) in [("privileged", "privileged"), ("read_only", "read_only")] {
+    for (key, option) in [
+        ("privileged", "privileged"),
+        ("read_only", "read_only"),
+        ("tty", "tty"),
+        ("stdin_open", "interactive"),
+    ] {
         if service.get(key) == Some(&Value::Bool(true)) {
             put(o, option, true);
         }
@@ -986,6 +991,12 @@ fn labels(spec: &Spec, service: &Map, made: &mut Made) -> Result<()> {
 /// The names a machine made of `made` goes by on its networks, NETWORK=NAME: an existing
 /// machine without one of them is stale, as another service's link may add one without
 /// changing its own configuration.
+/// The terminal and the open input (tty, stdin_open) a service's machine is made with.
+pub fn stdio(made: &Made) -> (bool, bool) {
+    let set = |key| made.options.get(key) == Some(&Bus::from(true));
+    (set("tty"), set("interactive"))
+}
+
 pub fn aliases(made: &Made) -> std::collections::BTreeSet<String> {
     match made.options.get("aliases") {
         Some(Bus::Array(items)) => items
@@ -1407,6 +1418,18 @@ services:
         assert_eq!(list(&web, "ulimits"), ["nofile=64:128"]);
         assert_eq!(text(&web, "log_driver").as_deref(), Some("local"));
         assert_eq!(web.options.get("stop_timeout"), Some(&Bus::from(90u64)));
+        // A terminal and an open input only for a service that asks for them.
+        assert!(!web.options.contains_key("tty"));
+        assert!(!web.options.contains_key("interactive"));
+        let term = self::project(
+            "q",
+            "services:\n  web:\n    image: nginx\n    tty: true\n    stdin_open: true\n",
+        );
+        let term = made(&term, "web", 1);
+        assert_eq!(term.options.get("tty"), Some(&Bus::from(true)));
+        assert_eq!(term.options.get("interactive"), Some(&Bus::from(true)));
+        assert_eq!(stdio(&term), (true, true));
+        assert_eq!(stdio(&web), (false, false));
         // A negative grace period waits for as long as the program takes.
         let forever = self::project(
             "q",

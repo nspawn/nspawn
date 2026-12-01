@@ -114,7 +114,7 @@ cleanup_machines() {
   if rm -f /etc/systemd/system/systemd-nspawn@e2e-cphold.service.d/e2e-hold.conf 2>/dev/null; then
     systemctl daemon-reload
   fi
-  for m in e2e-hapi-made e2e-hapi-img e2e-overlay e2e-flat e2e-mstack e2e-a e2e-b e2e-c e2e-built e2e-roundtrip e2e-busybox e2e-relogs e2e-run e2e-dbus e2e-digest e2e-restart e2e-caps e2e-tz e2e-noshell e2e-nsuser e2e-dev e2e-quiet e2e-drain e2e-twin-a e2e-twin-b e2e-na-web e2e-na-cli e2e-nb-web e2e-nc-web e2e-nc-pub e2e-def-cli e2e-nab e2e-none e2e-boot2 e2e-pclash e2e-cpull e2e-mix-app e2e-mix-boot e2e-auto e2e-run-boot e2e-multi e2e-side e2e-side-net e2e-side-p e2e-side-boot e2e-mix-side e2e-cshort e2e-signed e2e-unsigned e2e-nv e2e-nvc e2e-phys-b e2e-phys-boot e2e-dep-web e2e-dep-db e2e-dep-job e2e-gen-web e2e-gen-db e2e-gen-side e2e-gen-own e2e-s6 e2e-s6u e2e-pid1 e2e-api-caddy e2e-api-web e2e-api-web2 e2e-api-boot e2e-capi-a-1 e2e-capi-b-1 e2e-au e2e-au-side e2e-au-137 e2e-cli e2e-cli-peer e2e-cli-boot e2e-cli-wait e2e-cli-wexit e2e-cli-wrm e2e-cli-wrs e2e-cli-img e2e-cli-keep e2e-ip e2e-ip2 e2e-cip-app-1 e2e-cdi-bad e2e-cdi-boot e2e-cdi-ml-1 e2e-cdi-perm e2e-bb e2e-case-settings e2e-case-layers e2e-case-multistage e2e-case-copy-rules e2e-case-mounts e2e-case-add e2e-case-expansion e2e-case-user-workdir e2e-case-run-fails e2e-build-sandbox e2e-build-two-a e2e-build-two-b e2e-build-cancel e2e-build-url e2e-cb-pulled e2e-share-a-1 e2e-share-b-1 e2e-names-m e2e-sc e2e-v6 e2e-v6b e2e-v6c e2e-v6d e2e-v6u e2e-v6low e2e-notify e2e-fwd e2e-cbind-w-1 e2e-slce-1 e2e-slce-imp-1 e2e-slce-held e2e-bcommit-overlay e2e-bcommit-flat e2e-bcommit-mstack e2e-dk-commit-1 e2e-dk-import-1 e2e-cphold e2e-mlock e2e-quick-1 e2e-quick-2 e2e-quick-3 e2e-quick-4 e2e-quick-5 e2e-quick-6 e2e-quick-7 e2e-quick-8 e2e-quick-a; do
+  for m in e2e-hapi-made e2e-hapi-img e2e-overlay e2e-flat e2e-mstack e2e-a e2e-b e2e-c e2e-built e2e-roundtrip e2e-busybox e2e-fresh e2e-relogs e2e-run e2e-dbus e2e-digest e2e-restart e2e-caps e2e-tz e2e-noshell e2e-nsuser e2e-dev e2e-quiet e2e-drain e2e-twin-a e2e-twin-b e2e-na-web e2e-na-cli e2e-nb-web e2e-nc-web e2e-nc-pub e2e-def-cli e2e-nab e2e-none e2e-boot2 e2e-pclash e2e-cpull e2e-mix-app e2e-mix-boot e2e-auto e2e-run-boot e2e-multi e2e-side e2e-side-net e2e-side-p e2e-side-boot e2e-mix-side e2e-cshort e2e-signed e2e-unsigned e2e-nv e2e-nvc e2e-phys-b e2e-phys-boot e2e-dep-web e2e-dep-db e2e-dep-job e2e-gen-web e2e-gen-db e2e-gen-side e2e-gen-own e2e-s6 e2e-s6u e2e-pid1 e2e-api-caddy e2e-api-web e2e-api-web2 e2e-api-boot e2e-capi-a-1 e2e-capi-b-1 e2e-au e2e-au-side e2e-au-137 e2e-cli e2e-cli-peer e2e-cli-boot e2e-cli-wait e2e-cli-wexit e2e-cli-wrm e2e-cli-wrs e2e-cli-img e2e-cli-keep e2e-ip e2e-ip2 e2e-cip-app-1 e2e-cdi-bad e2e-cdi-boot e2e-cdi-ml-1 e2e-cdi-perm e2e-bb e2e-case-settings e2e-case-layers e2e-case-multistage e2e-case-copy-rules e2e-case-mounts e2e-case-add e2e-case-expansion e2e-case-user-workdir e2e-case-run-fails e2e-build-sandbox e2e-build-two-a e2e-build-two-b e2e-build-cancel e2e-build-url e2e-cb-pulled e2e-share-a-1 e2e-share-b-1 e2e-names-m e2e-sc e2e-v6 e2e-v6b e2e-v6c e2e-v6d e2e-v6u e2e-v6low e2e-notify e2e-fwd e2e-cbind-w-1 e2e-slce-1 e2e-slce-imp-1 e2e-slce-held e2e-bcommit-overlay e2e-bcommit-flat e2e-bcommit-mstack e2e-dk-commit-1 e2e-dk-import-1 e2e-cphold e2e-mlock e2e-quick-1 e2e-quick-2 e2e-quick-3 e2e-quick-4 e2e-quick-5 e2e-quick-6 e2e-quick-7 e2e-quick-8 e2e-quick-a; do
     $NSPAWN stop "$m" --force >/dev/null 2>&1 || true
     $NSPAWN images rm "$m" >/dev/null 2>&1 || true
   done
@@ -931,9 +931,14 @@ out=$($NSPAWN run --rm -e NOTIFY_SOCKET= docker.io/library/busybox:latest --name
 step "machinectl start right after pull: the unit hooks prepare everything"
 [ -e /etc/systemd/system/systemd-nspawn@$app.service.d/nspawn-hooks.conf ] || fail "no hooks drop-in after pull"
 machinectl start $app || fail "machinectl start of a freshly pulled app"
-retry 10 bash -c "$NSPAWN exec $app -- ip -4 -o addr show host0 </dev/null | tr -d '\r' | grep_q 10.99.0" || fail "no bridge address after machinectl start of a fresh app"
 grep -q "PrivateUsers=no" /etc/systemd/nspawn/$app.nspawn || fail "the prepare hook did not regenerate the settings"
-$NSPAWN stop $app || fail "stop after machinectl start of a fresh app"
+# busybox's shell reads its empty input and ends, and the machine with it.
+retry 10 bash -c "! machinectl show $app >/dev/null 2>&1" || fail "busybox's shell kept running without an input"
+# The network of a machine nspawn never started, which a program that keeps running shows.
+$NSPAWN create $app e2e-fresh -- /bin/sleep 300 >/dev/null || fail "create e2e-fresh"
+machinectl start e2e-fresh || fail "machinectl start of a machine nspawn never started"
+retry 10 bash -c "$NSPAWN exec e2e-fresh -- ip -4 -o addr show host0 </dev/null | tr -d '\r' | grep_q 10.99.0" || fail "no bridge address after machinectl start of a machine nspawn never started"
+$NSPAWN rm -f e2e-fresh >/dev/null || fail "rm e2e-fresh"
 grep -q "ProcessTwo=yes" /etc/systemd/nspawn/$app.nspawn || fail "settings file does not use a stub init"
 $NSPAWN start $app -p 18081:80 -- /bin/sh -c "echo hello-from-app-$nonce; echo to-stderr-$nonce >&2; mkdir -p /www; echo app-web > /www/index.html; exec /bin/httpd -f -p 80 -h /www" || fail "start busybox with a command override and a published port"
 grep -q "Parameters=/bin/sh -c" /etc/systemd/nspawn/$app.nspawn || fail "command override not written"
@@ -1259,6 +1264,63 @@ out=$(pyrun $NSPAWN run -it --rm $bb --name e2e-run -- /bin/sh -c 'stty size; tt
 [ "$rc" = 5 ] || fail "run -it did not exit with the program's code: $rc"
 echo "$out" | grep_q "^[0-9]* [0-9]*$" || fail "run -it gave the program no terminal size: $out"
 echo "$out" | grep_q "not a tty" && fail "run -it gave the program no terminal: $out"
+# Without -t the program has no terminal and the machine no console, attached, with -d
+# and on a later start alike: it writes into the log itself.
+out=$($NSPAWN run --rm $bb --name e2e-run -- /bin/sh -c 'tty; [ -e /dev/console ] && echo console-$0' $nonce </dev/null 2>/dev/null)
+[ "$out" = "not a tty" ] || fail "run without -t gave the program a terminal or a console: $out"
+# logs starts at the second the machine was made: the line of the run before is older.
+sleep 1
+$NSPAWN run -d $bb --name e2e-run -- /bin/sh -c 'tty; [ -e /dev/console ] && echo console-$0' $nonce >/dev/null || fail "run -d of tty"
+timeout 30 $NSPAWN wait e2e-run >/dev/null
+$NSPAWN start e2e-run >/dev/null || fail "start of a machine of run -d that ended"
+timeout 30 $NSPAWN wait e2e-run >/dev/null
+retry 10 bash -c "[ \"\$($NSPAWN logs e2e-run | grep -c '^not a tty\$')\" = 2 ]" || fail "run -d or its start gave the program a terminal: $($NSPAWN logs e2e-run 2>&1 | tr '\n' '|')"
+$NSPAWN logs e2e-run | grep_q "console-$nonce" && fail "run -d or its start gave the machine a console"
+$NSPAWN rm -f e2e-run >/dev/null
+# The image's own shell reads the empty input of run -d and ends; the input of -i, open
+# and empty, or the terminal of -t keeps it waiting, on the machine's next start too.
+$NSPAWN run -d $bb --name e2e-run >/dev/null || fail "run -d of the image's shell"
+retry 10 bash -c "! $NSPAWN ps | grep_q '^ *e2e-run '" || fail "the image's shell kept running on the empty input of run -d"
+$NSPAWN rm -f e2e-run >/dev/null
+for flags in -i -t -it; do
+  for start in run start; do
+    if [ $start = run ]; then
+      $NSPAWN run -d $flags $bb --name e2e-run >/dev/null || fail "run -d $flags"
+    else
+      $NSPAWN stop -t 2 e2e-run >/dev/null; $NSPAWN start e2e-run >/dev/null || fail "start after run -d $flags"
+    fi
+    sleep 2
+    $NSPAWN ps | grep_q '^ *e2e-run ' || fail "the image's shell ended on the $start of run -d $flags"
+    shell=$(pgrep -P "$(machinectl show e2e-run -p Leader --value 2>/dev/null)" | head -1)
+    input=$(readlink "/proc/$shell/fd/0")
+    case $flags in
+      -i) [[ $input == pipe:* ]] || fail "the $start of run -d -i gave the shell no pipe: $input" ;;
+      *) [[ $input == */pts/* ]] || fail "the $start of run -d $flags gave the shell no terminal: $input" ;;
+    esac
+  done
+  $NSPAWN rm -f e2e-run >/dev/null
+done
+$NSPAWN create -it $bb e2e-run >/dev/null || fail "create -it"
+$NSPAWN start e2e-run >/dev/null || fail "start of a machine of create -it"
+sleep 2
+$NSPAWN ps | grep_q '^ *e2e-run ' || fail "the image's shell ended on the start of a machine of create -it"
+$NSPAWN rm -f e2e-run >/dev/null
+# A program that logs into /dev/stdout and /dev/stderr opens them again, as nginx does,
+# with every log driver that keeps its output, and the end of a burst it writes before
+# it ends reaches the log.
+for driver in local journal; do
+  $NSPAWN run -d --log-driver $driver $bb --name e2e-run -- /bin/sh -c 'echo out-$0 > /dev/stdout && echo err-$0 > /dev/stderr && i=0; while [ $i -lt 3000 ]; do echo burst-$i; i=$((i+1)); done; echo last-$0' $nonce >/dev/null || fail "run -d --log-driver $driver of a program that opens /dev/stdout"
+  grep -qx "ExitType=cgroup" "/etc/systemd/system/systemd-nspawn@e2e-run.service.d/nspawn-hooks.conf" || fail "the unit of a program whose output is relayed does not wait for its cgroup"
+  timeout 30 $NSPAWN wait e2e-run >/dev/null
+  retry 10 bash -c "$NSPAWN logs e2e-run | grep_q '^last-$nonce\$'" || fail "the last line of a program with --log-driver $driver did not reach the log: $($NSPAWN logs e2e-run 2>&1 | tail -3 | tr '\n' '|')"
+  $NSPAWN logs e2e-run > /tmp/e2e-relay.txt 2>&1
+  grep_q "^out-$nonce\$" /tmp/e2e-relay.txt || fail "a program could not open /dev/stdout with --log-driver $driver: $(head -3 /tmp/e2e-relay.txt | tr '\n' '|')"
+  grep_q "^err-$nonce\$" /tmp/e2e-relay.txt || fail "a program could not open /dev/stderr with --log-driver $driver: $(head -3 /tmp/e2e-relay.txt | tr '\n' '|')"
+  [ "$(grep -c '^burst-' /tmp/e2e-relay.txt)" = 3000 ] || fail "lines of a burst were lost with --log-driver $driver: $(grep -c '^burst-' /tmp/e2e-relay.txt) of 3000"
+  $NSPAWN rm -f e2e-run >/dev/null
+done
+rm -f /tmp/e2e-relay.txt
+[ "$(echo in-$nonce | $NSPAWN run -i --rm $bb --name e2e-run -- /bin/sh -c 'cat > /dev/stdout' 2>/dev/null)" = "in-$nonce" ] || fail "an attached run -i could not open /dev/stdout"
 $NSPAWN run --rm $bb --name e2e-run -- /bin/sleep 300 >/dev/null 2>&1 &
 run_pid=$!
 retry 10 bash -c "$NSPAWN ps | grep_q '^ *e2e-run '" || fail "the attached run did not start"
@@ -1295,7 +1357,6 @@ systemctl list-units --all 'nspawn-rm-*' --no-legend | grep_q . && fail "a remov
 ls /run/nspawn/attach/ 2>/dev/null | grep_q . && fail "a run left its socket behind"
 out=$($NSPAWN run --rm --restart always $bb --name e2e-run -- /bin/true 2>&1) && fail "run --rm --restart always succeeded"
 echo "$out" | grep_q "restart" || fail "run --rm with a restart policy was not explained: $out"
-$NSPAWN run -d -t $bb --name e2e-run -- /bin/true 2>/dev/null && fail "run -d -t succeeded"
 $NSPAWN run --no-wait $bb --name e2e-run -- /bin/true 2>/dev/null && fail "run --no-wait without -d succeeded"
 $NSPAWN images ls | grep_q "^ *e2e-run " && fail "a refused run --rm left its machine behind"
 $NSPAWN rm -f e2e-run >/dev/null 2>&1 || true
@@ -1412,9 +1473,9 @@ out=$($NSPAWN start $app --label "no key=x" 2>&1) && fail "a label key with whit
 echo "$out" | grep_q "a label needs a key without whitespace" || fail "a bad label was not explained: $out"
 $NSPAWN start $app --image-command -e none -v none --label none || fail "start with the image's own command"
 $NSPAWN inspect $app | python3 -c "import json,sys; d = json.load(sys.stdin)[0]; assert 'caddy' not in d['labels'], d" || fail "--label none did not forget the labels"
-$NSPAWN ps | grep "^ *$app " | grep_q " sh " || fail "--image-command did not restore the image's cmd"
+$NSPAWN ps -a | grep "^ *$app " | grep_q " sh " || fail "--image-command did not restore the image's cmd"
+[ "$(timeout 30 $NSPAWN wait $app)" = 0 ] || fail "the image's own shell did not end on its empty input"
 grep -q "Bind=" /etc/systemd/nspawn/$app.nspawn && fail "-v none left volumes in the settings"
-$NSPAWN stop $app -t 2 || fail "stop app running its own cmd"
 
 step "CLI: published port forms, free host ports, extra hosts and search domains"
 cli_name=e2e-rv-cli-ports
@@ -1775,7 +1836,7 @@ retry 5 in_nspawn_journal e2e-quiet "local-attached$nonce" || fail "the default 
 $NSPAWN create $app e2e-quiet -- /bin/sh -c "echo detached-$nonce; exec sleep 300" >/dev/null || fail "create e2e-quiet"
 $NSPAWN start e2e-quiet >/dev/null || fail "start e2e-quiet"
 grep -qx "Wants=systemd-journald@nspawn.socket" "$(hooks_of e2e-quiet)" || fail "a local machine does not want journald's namespace: $(cat "$(hooks_of e2e-quiet)")"
-grep -q "attach-exec e2e-quiet --journal-namespace nspawn -- " "$(hooks_of e2e-quiet)" || fail "a local machine's output is not sent to the namespace: $(cat "$(hooks_of e2e-quiet)")"
+grep -q "attach-exec e2e-quiet --journal-namespace nspawn --no-tty -- " "$(hooks_of e2e-quiet)" || fail "a local machine's output is not sent to the namespace: $(cat "$(hooks_of e2e-quiet)")"
 retry 10 bash -c "$NSPAWN logs e2e-quiet 2>/dev/null | tr -d '\r' | grep_q '^detached-$nonce\$'" || fail "logs of a local machine: $($NSPAWN logs e2e-quiet 2>&1)"
 in_system_journal e2e-quiet "detached-$nonce" && fail "a detached local machine wrote to the system's journal"
 # A duration ago and journalctl's times, and --tail, all included.
@@ -3262,7 +3323,14 @@ services:
     volumes: ["data:/data"]
   job:
     image: busybox:1.36
-    command: ["echo", "job-done"]
+    command: ["sh", "-c", "echo job-done; tty || :"]
+  term:
+    image: busybox:1.36
+    tty: true
+    command: ["tty"]
+  input:
+    image: busybox:1.36
+    stdin_open: true
 volumes:
   data: {}
 COMPOSE
@@ -3276,10 +3344,13 @@ if pushd /tmp/e2e-compose > /dev/null; then
   # A tab in a variable, as postgres:18-alpine has in its image, reaches the program.
   [ "$($NSPAWN compose exec -T web printenv TABBED)" = "$(printf 'a\tb')" ] || fail "a variable with a tab did not reach the machine as it was"
   $NSPAWN compose ps -a --format json > /tmp/e2e-compose-ps.txt || fail "compose ps --format json"
-  python3 -c 'import json; rows = {r["Service"]: r for r in map(json.loads, open("/tmp/e2e-compose-ps.txt"))}; assert rows["db"]["Health"] == "healthy" and rows["web"]["State"] == "running" and rows["job"]["State"] == "exited" and rows["job"]["ExitCode"] == 0, rows' || fail "compose ps does not show the services as they are: $(cat /tmp/e2e-compose-ps.txt)"
+  python3 -c 'import json; rows = {r["Service"]: r for r in map(json.loads, open("/tmp/e2e-compose-ps.txt"))}; assert rows["db"]["Health"] == "healthy" and rows["web"]["State"] == "running" and rows["job"]["State"] == "exited" and rows["job"]["ExitCode"] == 0 and rows["input"]["State"] == "running", rows' || fail "compose ps does not show the services as they are: $(cat /tmp/e2e-compose-ps.txt)"
   # A udp port, which under SELinux the service must be let bind to look at it.
   grep_q '18092->18092/udp' /tmp/e2e-compose-ps.txt || fail "the udp port of web is not published: $(cat /tmp/e2e-compose-ps.txt)"
   $NSPAWN compose logs job | grep_q "^job-1  | job-done" || fail "compose logs has not the line of job behind its name"
+  # A terminal only for the service with tty: true.
+  $NSPAWN compose logs job | grep_q "^job-1  | not a tty" || fail "a service without tty got a terminal: $($NSPAWN compose logs job 2>&1)"
+  retry 10 bash -c "$NSPAWN compose logs term | grep_q '^term-1  | /dev/pts/'" || fail "a service with tty: true got no terminal: $($NSPAWN compose logs term 2>&1)"
   $NSPAWN inspect e2e-compose-web-1 | python3 -c 'import json,sys; l = json.load(sys.stdin)[0]["labels"]; assert l["com.docker.compose.project"] == "e2e-compose" and l["com.docker.compose.service"] == "web" and l["com.docker.compose.config-hash"], l' || fail "the machine of web lacks the labels of compose"
   $NSPAWN compose up -d > /tmp/e2e-compose.txt 2>&1 || fail "compose up -d again"
   grep_q " Container e2e-compose-web-1 Running " /tmp/e2e-compose.txt || fail "an unchanged service is not left running: $(cat /tmp/e2e-compose.txt)"
@@ -3292,6 +3363,12 @@ if pushd /tmp/e2e-compose > /dev/null; then
   [ "$out" = hi-run ] || fail "compose run --rm: $out"
   TAG=two $NSPAWN compose run --rm job sh -c 'exit 3' > /dev/null 2>&1
   [ $? -eq 3 ] || fail "compose run does not exit with the code of its command"
+  # A one-off of run -d keeps the input of -i, which it has unless told otherwise: the
+  # shell waits on it.
+  oneoff=$(TAG=two $NSPAWN compose run -d job sh 2>/dev/null)
+  sleep 2
+  [ -n "$oneoff" ] && $NSPAWN ps | grep_q "^ *$oneoff " || fail "the shell of compose run -d ended: $oneoff"
+  [ -n "$oneoff" ] && $NSPAWN rm -f "$oneoff" >/dev/null 2>&1
   $NSPAWN compose stop > /dev/null 2>&1 || fail "compose stop"
   [ -z "$($NSPAWN compose ps -q)" ] || fail "machines still run after compose stop"
   $NSPAWN compose start > /dev/null 2>&1 || fail "compose start"
@@ -3534,6 +3611,20 @@ echo "$out" | grep_q "attached-$nonce" || fail "docker run in the foreground did
 retry 15 bash -c "! $NSPAWN ps -a | grep_q '^ *e2e-dk-f '" || fail "the --rm container of a foreground run stayed"
 out=$(timeout 120 "$dk_dir/dk" run --rm -t --label e2e.dk=1 e2e-dk-bb echo tty-$nonce 2>&1) || fail "docker run -t: $out"
 echo "$out" | grep_q "tty-$nonce" || fail "docker run -t did not show the output: $out"
+# In the background a container has a terminal of its own with -t alone.
+dk run -d -t --name e2e-dk-tty --label e2e.dk=1 e2e-dk-bb sh -c 'tty; sleep 300' >/dev/null || fail "docker run -d -t"
+dk run -d --name e2e-dk-notty --label e2e.dk=1 e2e-dk-bb sh -c 'tty; sleep 300' >/dev/null || fail "docker run -d"
+retry 10 bash -c "'$dk_dir/dk' logs e2e-dk-tty 2>&1 | grep_q '^/dev/pts/'" || fail "docker run -d -t gave no terminal: $(dk logs e2e-dk-tty 2>&1)"
+retry 10 bash -c "'$dk_dir/dk' logs e2e-dk-notty 2>&1 | grep_q '^not a tty'" || fail "docker run -d gave a terminal: $(dk logs e2e-dk-notty 2>&1)"
+dk rm -f e2e-dk-tty e2e-dk-notty >/dev/null || fail "docker rm -f of the terminal containers"
+# The image's shell ends on the empty input of a container without -i, and waits on the
+# open one of -i.
+dk run -d --name e2e-dk-sh --label e2e.dk=1 e2e-dk-bb >/dev/null || fail "docker run -d of the image's shell"
+dk run -d -i --name e2e-dk-shi --label e2e.dk=1 e2e-dk-bb >/dev/null || fail "docker run -d -i of the image's shell"
+retry 10 bash -c "[ \"\$('$dk_dir/dk' inspect -f '{{.State.Status}}' e2e-dk-sh)\" = exited ]" || fail "the shell of docker run -d did not end: $(dk inspect -f '{{.State.Status}}' e2e-dk-sh 2>&1)"
+sleep 2
+[ "$(dk inspect -f '{{.State.Status}}' e2e-dk-shi)" = running ] || fail "the shell of docker run -d -i ended: $(dk inspect -f '{{.State.Status}}' e2e-dk-shi 2>&1)"
+dk rm -f e2e-dk-sh e2e-dk-shi >/dev/null || fail "docker rm -f of the shell containers"
 # run -i: the input goes through the attach, and its end is the end of the program's.
 out=$(echo "in-$nonce" | timeout 120 "$dk_dir/dk" run --rm -i --label e2e.dk=1 e2e-dk-bb cat 2>&1) || fail "docker run -i: $out"
 [ "$out" = "in-$nonce" ] || fail "docker run -i did not give its input back: $out"

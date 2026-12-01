@@ -337,7 +337,9 @@ async fn caller_gone(connection: zbus::Connection, name: Option<String>) {
 /// networks (as), aliases (as), addresses (as, IP or NETWORK=IP), publish (as), publish_all (b), entrypoint (s), env (as), volume (as),
 /// label (as), restart (s), memory (t), memory_swap (x), cpus (d), pids_limit (t),
 /// image_command (b), command (as), remove (b: given, the machine is removed once it ends,
-/// or no more; absent, as it was), and the flags of `health_overrides` and `tuning_overrides`.
+/// or no more; absent, as it was), tty and interactive (b: an app's program gets a terminal,
+/// or an input that stays open, on starts no run hands it one; absent, as it was), and the
+/// flags of `health_overrides` and `tuning_overrides`.
 pub(crate) fn start_request(
     name: String,
     options: &mut Options<'_>,
@@ -363,9 +365,34 @@ pub(crate) fn start_request(
         image_command: options.bool("image_command", false)?,
         command: options.strings("command")?,
         remove: options.maybe_bool("remove")?,
+        tty: options.maybe_bool("tty")?,
+        interactive: options.maybe_bool("interactive")?,
         health: health_overrides(options)?,
         tuning: tuning_overrides(options)?,
     })
+}
+
+/// What RunMachine is asked: StartMachine's options (wait defaulting to false), whose tty
+/// is also the run's terminal, of rows x cols (24 x 80) and term (xterm); straight.
+pub(crate) fn run_request(
+    name: String,
+    options: &mut Options<'_>,
+) -> anyhow::Result<(
+    api::machines::StartRequest,
+    Option<api::run::Terminal>,
+    bool,
+)> {
+    let tty = options.bool("tty", false)?;
+    let straight = options.bool("straight", false)?;
+    let rows = options.u64("rows", 24)?.clamp(1, u16::MAX as u64) as u16;
+    let cols = options.u64("cols", 80)?.clamp(1, u16::MAX as u64) as u16;
+    let term = options
+        .string("term")?
+        .filter(|t| !t.is_empty() && t.chars().all(|c| c.is_ascii_graphic()))
+        .unwrap_or_else(|| "xterm".to_string());
+    let request = start_request(name, options, false)?;
+    let terminal = tty.then_some(api::run::Terminal { rows, cols, term });
+    Ok((request, terminal, straight))
 }
 
 /// restart (s): no, on-failure[:N], always or unless-stopped, as --restart takes it.
@@ -596,8 +623,9 @@ impl Manager {
     /// no bound on swap), cpus (d), pids_limit (t), command (as), the flags of
     /// `health_overrides` and `tuning_overrides`, registry (s), ca_cert (s), api_name (s:
     /// the name the Docker API knows it by; with an empty `name`, the machine's name is
-    /// made of it), tty, interactive, stdin_once (b, kept for whoever attaches), remove
-    /// (b: removed once it ends). The job's result: name (the machine's), mode.
+    /// made of it), tty and interactive (b, as StartMachine takes them; absent, false),
+    /// stdin_once (b, kept for whoever attaches), remove (b: removed once it ends). The
+    /// job's result: name (the machine's), mode.
     async fn create_machine(
         &self,
         #[zbus(header)] hdr: Header<'_>,
@@ -2217,14 +2245,14 @@ impl Manager {
         Ok((start_outcome(outcome).to_string(), notes.into_lines()))
     }
 
-    /// Like `run` without -d. Options: StartMachine's (wait defaults to false), tty (b),
-    /// rows and cols (t, 24 x 80), term (s, xterm), straight (b); descriptor stdin (the
-    /// program's input without tty). With tty an app's program gets a pseudo terminal
-    /// whose master comes back under "tty"; otherwise the output comes back under
-    /// "stdout", a line at a time, or with straight as the program writes it, kept out
-    /// of the journal. The process object's Signal reaches the program (a booted machine is
-    /// powered off), and its exit status is the one run exits with. Also returns the start's
-    /// notes.
+    /// Like `run` without -d. Options: StartMachine's (wait defaults to false), whose tty (b)
+    /// is also the run's terminal, rows and cols (t, 24 x 80), term (s, xterm), straight
+    /// (b); descriptor stdin (the program's input without tty). With tty an app's
+    /// program gets a pseudo terminal whose master comes back under "tty"; otherwise the
+    /// output comes back under "stdout", a line at a time, or with straight as the program
+    /// writes it, kept out of the journal. The process object's Signal reaches the program
+    /// (a booted machine is powered off), and its exit status is the one run exits with.
+    /// Also returns the start's notes.
     async fn run_machine(
         &self,
         #[zbus(header)] hdr: Header<'_>,
@@ -2240,16 +2268,9 @@ impl Manager {
         let owner = self.allow(&hdr, Action::Manage).await?;
         let name = self.machine_of(&name, true)?;
         let mut options = Options::new(&options);
-        let tty = options.bool("tty", false)?;
-        let straight = options.bool("straight", false)?;
-        let rows = options.u64("rows", 24)?.clamp(1, u16::MAX as u64) as u16;
-        let cols = options.u64("cols", 80)?.clamp(1, u16::MAX as u64) as u16;
-        let term = options
-            .string("term")?
-            .filter(|t| !t.is_empty() && t.chars().all(|c| c.is_ascii_graphic()))
-            .unwrap_or_else(|| "xterm".to_string());
-        let request = start_request(name, &mut options, false)?;
+        let (request, terminal, straight) = run_request(name, &mut options)?;
         options.finish()?;
+        let tty = terminal.is_some();
         let stdin = fds.remove("stdin").map(std::os::fd::OwnedFd::from);
         if let Some(other) = fds.keys().next() {
             return Err(Error::invalid(format!("unknown descriptor {other}")));
@@ -2260,7 +2281,7 @@ impl Manager {
         let notes = Notes::default();
         let run = api::run::RunRequest {
             start: request,
-            terminal: tty.then_some(api::run::Terminal { rows, cols, term }),
+            terminal,
             stdin: if tty { None } else { stdin },
             straight,
         };
@@ -2977,6 +2998,52 @@ mod tests {
             let dict = HashMap::from([("remove".to_string(), v(given))]);
             let request = start_request("web".to_string(), &mut Options::new(&dict), true).unwrap();
             assert_eq!(request.remove, Some(given));
+        }
+    }
+
+    #[test]
+    fn a_run_s_terminal_is_the_one_its_machine_keeps_unless_it_says_nothing() {
+        let empty = HashMap::new();
+        let mut options = Options::new(&empty);
+        let (request, terminal, straight) = run_request("web".to_string(), &mut options).unwrap();
+        options.finish().unwrap();
+        assert_eq!((request.tty, request.interactive), (None, None));
+        assert!(terminal.is_none() && !straight && !request.wait);
+        let dict = HashMap::from([
+            ("tty".to_string(), v(true)),
+            ("interactive".to_string(), v(true)),
+            ("rows".to_string(), v(50u64)),
+        ]);
+        let mut options = Options::new(&dict);
+        let (request, terminal, _) = run_request("web".to_string(), &mut options).unwrap();
+        options.finish().unwrap();
+        assert_eq!((request.tty, request.interactive), (Some(true), Some(true)));
+        let terminal = terminal.unwrap();
+        assert_eq!((terminal.rows, terminal.cols), (50, 80));
+        let dict = HashMap::from([("tty".to_string(), v(false))]);
+        let (request, terminal, _) =
+            run_request("web".to_string(), &mut Options::new(&dict)).unwrap();
+        assert_eq!(request.tty, Some(false));
+        assert!(terminal.is_none());
+    }
+
+    #[test]
+    fn a_start_keeps_the_terminal_and_the_open_input_unless_they_are_given() {
+        let empty = HashMap::new();
+        let request = start_request("web".to_string(), &mut Options::new(&empty), true).unwrap();
+        assert_eq!((request.tty, request.interactive), (None, None));
+        for given in [true, false] {
+            let dict = HashMap::from([
+                ("tty".to_string(), v(given)),
+                ("interactive".to_string(), v(!given)),
+            ]);
+            let mut options = Options::new(&dict);
+            let request = start_request("web".to_string(), &mut options, true).unwrap();
+            options.finish().unwrap();
+            assert_eq!(
+                (request.tty, request.interactive),
+                (Some(given), Some(!given))
+            );
         }
     }
 

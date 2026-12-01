@@ -216,7 +216,7 @@ pub fn input_plan(
 }
 
 /// The words of `InputPlan::Refused`.
-pub const INPUT_REFUSED: &str = "attaching to the input of a running container is not supported by nspawn's Docker API: a container's input is taken by an attach made before its start";
+pub const INPUT_REFUSED: &str = "attaching to the input of a running container is not supported by nspawn's Docker API: a container's input is taken by an attach made before its start, and an attach without stdin follows its output";
 
 pub async fn attach(
     ctx: &Arc<Context>,

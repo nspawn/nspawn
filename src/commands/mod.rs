@@ -32,10 +32,16 @@ pub async fn run(cli: Cli) -> Result<()> {
     if let Command::AttachExec {
         name,
         journal_namespace,
+        no_tty,
+        open_stdin,
         argv,
     } = &cli.command
     {
-        match crate::attach::exec(name, journal_namespace.as_deref(), argv)? {}
+        let stdio = (*no_tty, *open_stdin);
+        match crate::attach::exec(name, journal_namespace.as_deref(), stdio, argv)? {}
+    }
+    if let Command::AttachRelay = &cli.command {
+        crate::attach::relay();
     }
     // What a shell and man(1) need, written from the command line's own definition so
     // that they cannot drift from it, and without a configuration: the packages
@@ -575,6 +581,8 @@ async fn through_the_service(mut command: Command, client: &Client, config: &Con
                 put(&mut options, "publish_all", true);
             }
             put(&mut options, "force", a.force);
+            put(&mut options, "tty", a.tty);
+            put(&mut options, "interactive", a.interactive);
             put_opt(&mut options, "entrypoint", a.entrypoint);
             put_all(&mut options, "env", crate::volume::expand_env(&a.env)?);
             put_all(&mut options, "volume", a.volume);
@@ -913,7 +921,8 @@ async fn through_the_service(mut command: Command, client: &Client, config: &Con
         | Command::PortProxy { .. }
         | Command::AwaitDependencies { .. }
         | Command::Info(_)
-        | Command::AttachExec { .. } => {
+        | Command::AttachExec { .. }
+        | Command::AttachRelay => {
             unreachable!("handled before")
         }
     }

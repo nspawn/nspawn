@@ -3,13 +3,20 @@
 //! console mode only on its command line, and the unit's stdio is fixed in its files, so
 //! an app machine's ExecStart is `nspawn attach-exec NAME -- ARGV`: when a run waits on
 //! the service's socket for that machine, it receives the descriptors there and execs
-//! ARGV on them with the matching --console; otherwise it execs ARGV as it is. Nothing is
-//! written to the unit, so no later start can pick up a stale terminal.
+//! ARGV on them with the matching --console; otherwise it execs ARGV, with --console=pipe
+//! for a program that asked for no terminal (`--no-tty`), whose input is the unit's empty
+//! one unless it stays open (`--open-stdin`), or as it is. Nothing of a run is written to
+//! the unit, so no later start can pick up a stale terminal.
+//!
+//! A program that writes into systemd-nspawn's output itself gets a pipe, which
+//! `nspawn attach-relay` copies into the journal's stream: a socket cannot be opened again
+//! through /dev/stdout or /dev/stderr (ENXIO), where programs that log into files of those
+//! names open them.
 
 use std::convert::Infallible;
 use std::ffi::OsString;
 use std::io::Write;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
@@ -82,18 +89,31 @@ impl Mode {
 }
 
 /// The ExecStart of a machine. With `journal`, the output systemd-nspawn relays goes to
-/// that journald namespace instead of the unit's own stdout, unless a run takes it.
-pub fn exec(name: &str, journal: Option<&str>, argv: &[OsString]) -> Result<Infallible> {
+/// that journald namespace instead of the unit's own stdout, unless a run takes it. With
+/// `no_tty`, a program no run hands a terminal or an input writes into systemd-nspawn's
+/// output and error itself instead of a terminal of its own, and reads the unit's empty
+/// input, or with `open_stdin` one that holds nothing and never ends.
+pub fn exec(
+    name: &str,
+    journal: Option<&str>,
+    (no_tty, open_stdin): (bool, bool),
+    argv: &[OsString],
+) -> Result<Infallible> {
     let Some((program, rest)) = argv.split_first() else {
         bail!("attach-exec: nothing to run");
     };
     let mut command = std::process::Command::new(program);
     let mut taken = false;
-    let mut stdin_handed = false;
-    match receive(name) {
-        Ok(Some((mode, fds, mut stream))) => {
+    let mut piped = false;
+    let handed = receive(name).unwrap_or_else(|e| {
+        // The run notices that nothing arrived; the machine starts anyway.
+        eprintln!("attach-exec: {e:#}");
+        None
+    });
+    match handed {
+        Some((mode, fds, mut stream)) => {
             taken = !matches!(mode, Mode::Stdin);
-            stdin_handed = matches!(mode, Mode::Stdin);
+            piped = matches!(mode, Mode::Stdin);
             let fd = &fds[0];
             match &mode {
                 Mode::Tty { term } => {
@@ -122,27 +142,138 @@ pub fn exec(name: &str, journal: Option<&str>, argv: &[OsString]) -> Result<Infa
             command.arg(mode.console());
             stream.write_all(b"ok").context("answering the run")?;
         }
-        Ok(None) => {}
-        // The run notices that nothing arrived; the machine starts anyway.
-        Err(e) => eprintln!("attach-exec: {e:#}"),
+        None if no_tty => {
+            piped = true;
+            if open_stdin {
+                match endless_input() {
+                    Ok(input) => {
+                        nix::unistd::dup2_stdin(&input).context("attaching standard input")?
+                    }
+                    Err(e) => eprintln!("attach-exec: {e:#}; the program's input is empty"),
+                }
+            }
+            command.arg("--console=pipe");
+        }
+        None => {}
     }
     // A terminal or a pipe of a run carries the output itself.
     if let (Some(namespace), false) = (journal, taken) {
         match journal_stream(namespace, name) {
             Ok(stream) => {
                 nix::unistd::dup2_stdout(&stream).context("attaching the journal")?;
-                // With --console=pipe the program writes to systemd-nspawn's stderr too.
-                if stdin_handed {
-                    nix::unistd::dup2_stderr(&stream).context("attaching the journal")?;
-                    keep_own_messages_in_journal(&mut command);
-                }
             }
             // Better the system's journal than no machine.
             Err(e) => eprintln!("attach-exec: {e:#}; the output goes to the system's journal"),
         }
     }
+    // With --console=pipe the program writes to systemd-nspawn's stderr too, which goes
+    // where its output goes: the unit's stderr is the system's journal with --log-driver
+    // local, and the journal again with none, whose output is dropped.
+    if piped {
+        if is_socket(std::io::stdout()) {
+            if let Err(e) = relay_output() {
+                eprintln!("attach-exec: {e:#}; the program writes into the journal's socket");
+            }
+        }
+        nix::unistd::dup2_stderr(std::io::stdout()).context("attaching standard error")?;
+        keep_own_messages_in_journal(&mut command);
+    }
     let error = command.args(rest).exec();
     bail!("running {}: {error}", program.to_string_lossy())
+}
+
+fn is_socket(fd: impl AsFd) -> bool {
+    nix::sys::stat::fstat(fd).is_ok_and(|st| {
+        nix::sys::stat::SFlag::from_bits_truncate(st.st_mode) & nix::sys::stat::SFlag::S_IFMT
+            == nix::sys::stat::SFlag::S_IFSOCK
+    })
+}
+
+/// Makes standard output a pipe whose other end `nspawn attach-relay` copies into what
+/// standard output was. The relay stays in the unit's cgroup, which the unit waits to be
+/// empty (ExitType=cgroup), so that it writes the last lines after the machine is gone.
+fn relay_output() -> Result<()> {
+    let (read, write) =
+        nix::unistd::pipe2(nix::fcntl::OFlag::O_CLOEXEC).context("creating the output's pipe")?;
+    let sink = std::io::stdout()
+        .as_fd()
+        .try_clone_to_owned()
+        .context("taking the output's stream")?;
+    // The path of the binary, unless a newer package replaced it: then the one running.
+    let exe = std::env::current_exe()
+        .ok()
+        .filter(|path| path.is_file())
+        .unwrap_or_else(|| PathBuf::from("/proc/self/exe"));
+    std::process::Command::new(exe)
+        .arg("attach-relay")
+        .stdin(std::process::Stdio::from(read))
+        .stdout(std::process::Stdio::from(sink))
+        .spawn()
+        .context("starting nspawn attach-relay")?;
+    nix::unistd::dup2_stdout(&write).context("attaching standard output")?;
+    Ok(())
+}
+
+/// `nspawn attach-relay`: its input, the pipe of a program's output, into its output until
+/// every writer is gone. A stream that fails is not the program's concern: the rest is
+/// read and dropped, so that the program neither blocks nor gets SIGPIPE.
+pub fn relay() -> ! {
+    // The journal files the lines under the writer's name, which readers tell from the
+    // hooks' (nspawn).
+    let _ = nix::sys::prctl::set_name(RELAY_NAME);
+    copy_to_the_end(std::io::stdin(), std::io::stdout());
+    std::process::exit(0)
+}
+
+/// The relay's process name, the `_COMM` of the lines it writes.
+pub const RELAY_NAME: &std::ffi::CStr = c"nspawn-relay";
+
+fn copy_to_the_end(from: impl AsFd, to: impl AsFd) {
+    let mut buffer = vec![0u8; 64 * 1024];
+    let mut writing = true;
+    loop {
+        let n = match nix::unistd::read(&from, &mut buffer) {
+            Ok(0) => return,
+            Ok(n) => n,
+            Err(nix::errno::Errno::EINTR) => continue,
+            Err(e) => {
+                eprintln!("attach-relay: reading the program's output: {e}");
+                return;
+            }
+        };
+        if writing {
+            if let Err(e) = write_all(&to, &buffer[..n]) {
+                eprintln!("attach-relay: writing the program's output: {e}; the rest is dropped");
+                writing = false;
+            }
+        }
+    }
+}
+
+fn write_all(to: impl AsFd, mut bytes: &[u8]) -> nix::Result<()> {
+    while !bytes.is_empty() {
+        match nix::unistd::write(&to, bytes) {
+            Ok(n) => bytes = &bytes[n..],
+            Err(nix::errno::Errno::EINTR) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
+/// The input of a program made with one that stays open (OpenStdin), which nothing writes
+/// to: a pipe opened again for reading and writing, so that the program holds a writer as
+/// long as it holds its input and never reads its end.
+fn endless_input() -> Result<OwnedFd> {
+    let (read, _write) =
+        nix::unistd::pipe2(nix::fcntl::OFlag::O_CLOEXEC).context("creating the program's input")?;
+    let path = format!("/proc/self/fd/{}", read.as_raw_fd());
+    nix::fcntl::open(
+        path.as_str(),
+        nix::fcntl::OFlag::O_RDWR | nix::fcntl::OFlag::O_CLOEXEC,
+        nix::sys::stat::Mode::empty(),
+    )
+    .with_context(|| format!("opening {path} for reading and writing"))
 }
 
 /// systemd-nspawn logs to its stderr unless that is the unit's journal stream: once its
@@ -331,6 +462,58 @@ pub fn sweep() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Read;
+
+    #[test]
+    fn the_relay_copies_everything_and_drains_a_stream_that_failed() {
+        let (from, into) = nix::unistd::pipe().unwrap();
+        let (out, sink) = nix::unistd::pipe().unwrap();
+        let lines: String = (0..5000).map(|i| format!("line-{i}\n")).collect();
+        let writer = {
+            let lines = lines.clone();
+            std::thread::spawn(move || write_all(&into, lines.as_bytes()).unwrap())
+        };
+        let reader = std::thread::spawn(move || {
+            let mut got = Vec::new();
+            std::fs::File::from(out).read_to_end(&mut got).unwrap();
+            got
+        });
+        copy_to_the_end(&from, &sink);
+        drop(sink);
+        writer.join().unwrap();
+        assert_eq!(String::from_utf8(reader.join().unwrap()).unwrap(), lines);
+        // Its stream gone, it still reads to the end, and the program's writes succeed.
+        let (from, into) = nix::unistd::pipe().unwrap();
+        let (out, sink) = nix::unistd::pipe().unwrap();
+        drop(out);
+        let writer = std::thread::spawn(move || write_all(&into, &vec![b'x'; 1 << 20]).is_ok());
+        copy_to_the_end(&from, &sink);
+        assert!(writer.join().unwrap());
+    }
+
+    #[test]
+    fn a_journal_s_socket_is_told_from_a_pipe() {
+        let (a, _b) = UnixStream::pair().unwrap();
+        assert!(is_socket(&a));
+        let (read, _write) = nix::unistd::pipe().unwrap();
+        assert!(!is_socket(&read));
+    }
+
+    #[test]
+    fn the_program_s_endless_input_holds_nothing_and_never_ends() {
+        let input = endless_input().unwrap();
+        nix::fcntl::fcntl(
+            &input,
+            nix::fcntl::FcntlArg::F_SETFL(nix::fcntl::OFlag::O_NONBLOCK),
+        )
+        .unwrap();
+        let mut byte = [0u8; 1];
+        assert_eq!(
+            nix::unistd::read(&input, &mut byte),
+            Err(nix::errno::Errno::EAGAIN),
+            "nothing to read, and no end of file"
+        );
+    }
 
     #[test]
     fn modes_survive_the_socket() {
