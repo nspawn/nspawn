@@ -1,3 +1,9 @@
+nspawn (3.4.0-1) unstable; urgency=medium
+
+  * An app's program gets a terminal only with -t, tty or Tty and an open input only with -i, stdin_open or OpenStdin, on its later starts too; run -d takes -i and -t, and create takes them; a program that opens /dev/stdout logs through a relay; hub ls leaves out a repository deleted while it lists.
+
+ -- Eduard Tolosa <tolosaeduard@gmail.com>  Tue, 01 Dec 2026 01:31:29 -0500
+
 nspawn (3.3.2-1) unstable; urgency=medium
 
   * Programs may lock memory up to their memlock limit without CAP_IPC_LOCK; run -d of a program that ends at once succeeds when many machines start together; errors point to nspawn logs --all; ps says Up of a machine without a start time; a pull asks a busy registry again.
